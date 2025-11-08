@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8"/>
+<title>Simulador PDA</title>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<script src="https://unpkg.com/dagre@0.8.5/dist/dagre.min.js"></script>
+<script src="https://unpkg.com/cytoscape/dist/cytoscape.min.js"></script>
+<script src="https://unpkg.com/cytoscape-dagre/cytoscape-dagre.js"></script>
+</head>
+<body>
+<h2>Simulador PDA — acepta 000</h2>
+<div>
+  <label>Cadena:</label>
+  <input id="inputStr" placeholder="Ej: 000"/>
+  <button id="btnPrepare">Preparar</button>
+  <button id="btnStep">Step</button>
+  <button id="btnRunTests">Probar cadenas</button>
+</div>
+<table border="1"><thead><tr><th>Paso</th><th>Instantánea</th><th>Acción</th></tr></thead><tbody id="exec"></tbody></table>
+<pre id="result"></pre>
+<script>
+const PDA = {
+  Q:['q0','q1','q2','qf'],
+  Sigma:['0','1','2'],
+  Gamma:['Z','X','Y'],
+  q0:'q0',
+  Z0:'Z',
+  F:['qf'],
+  delta:{
+    'q0,0,Z':[ {to:'q1',pop:false,push:['X','Z'],consume:true} ],
+    'q1,0,X':[ {to:'q1',pop:false,push:['X','X'],consume:true} ],
+    'q1,ε,X':[ {to:'q2',pop:true,push:[],consume:false} ],
+    'q2,0,X':[ {to:'q2',pop:true,push:[],consume:true} ],
+    'q2,ε,Z':[ {to:'qf',pop:false,push:[],consume:false} ]
+  }
+};
+let sim={stack:[],state:null,pos:0,w:'',steps:0};
+function append(step){document.querySelector('#exec').innerHTML+=`<tr><td>${++sim.steps}</td><td>(${sim.state},${sim.w.slice(sim.pos)},${sim.stack.join('')})</td><td>${step}</td></tr>`;}
+function prepare(){
+  const w=document.querySelector('#inputStr').value.trim();
+  sim={stack:[PDA.Z0],state:PDA.q0,pos:0,w,steps:0};
+  document.querySelector('#exec').innerHTML='';
+  append('Inicial');
+}
+function step(){
+  const cur=sim.pos<sim.w.length?sim.w[sim.pos]:'ε';
+  const top=sim.stack[sim.stack.length-1]||PDA.Z0;
+  const key1=`${sim.state},${cur},${top}`;
+  const key2=`${sim.state},ε,${top}`;
+  const acts=PDA.delta[key1]||PDA.delta[key2]||[];
+  if(!acts.length){append('Sin transición -> rechazo parcial');return;}
+  const a=acts[0];
+  if(a.pop)sim.stack.pop();
+  if(a.push&&a.push.length){for(let i=a.push.length-1;i>=0;i--){if(a.push[i]!=='ε')sim.stack.push(a.push[i]);}}
+  if(cur!=='ε'&&a.consume)sim.pos++;
+  const prev=sim.state;sim.state=a.to;
+  append(`${prev},${cur},${top}->${sim.state}`);
+  if(PDA.F.includes(sim.state)&&sim.pos>=sim.w.length){append('✅ Cadena aceptada');}
+}
+function runTests(){
+  const tests=['000','00112200','1001112200'];
+  const out=[];
+  for(const t of tests){prepare();document.querySelector('#inputStr').value=t;let c=0;while(c++<100){const cur=sim.pos<sim.w.length?sim.w[sim.pos]:'ε';const top=sim.stack[sim.stack.length-1]||PDA.Z0;const k1=`${sim.state},${cur},${top}`;const k2=`${sim.state},ε,${top}`;const acts=PDA.delta[k1]||PDA.delta[k2]||[];if(!acts.length)break;step();if(PDA.F.includes(sim.state)&&sim.pos>=sim.w.length){out.push(`${t} -> ACCEPT`);break;}if(c>=99)out.push(`${t} -> TIMEOUT`);}if(!PDA.F.includes(sim.state)||sim.pos<sim.w.length)out.push(`${t} -> REJECT`);}document.querySelector('#result').textContent=out.join('\n');}
+document.querySelector('#btnPrepare').onclick=prepare;
+document.querySelector('#btnStep').onclick=step;
+document.querySelector('#btnRunTests').onclick=runTests;
+</script>
+</body>
+</html>
